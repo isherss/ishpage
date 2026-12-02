@@ -54,6 +54,66 @@ function artistCachePath(): string
     return __DIR__ . '/private/artist-cache.json';
 }
 
+function spotifyListeningDb(): PDO
+{
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+    $configPath = dirname(__DIR__, 2) . '/rngmine/private/config.php';
+    if (!is_file($configPath)) {
+        throw new RuntimeException('Spotify listening storage is not configured.');
+    }
+    $config = require $configPath;
+    foreach (['host', 'database', 'username', 'password'] as $key) {
+        if (!isset($config[$key]) || !is_string($config[$key]) || $config[$key] === '') {
+            throw new RuntimeException('Spotify listening storage is not configured.');
+        }
+    }
+    $charset = $config['charset'] ?? 'utf8mb4';
+    $pdo = new PDO(sprintf('mysql:host=%s;dbname=%s;charset=%s', $config['host'], $config['database'], $charset), $config['username'], $config['password'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ishmusic_spotify_plays (
+        played_at DATETIME(3) NOT NULL,
+        track_id VARCHAR(64) NOT NULL,
+        track_name VARCHAR(500) NOT NULL,
+        track_url VARCHAR(500) NOT NULL DEFAULT '',
+        artist_id VARCHAR(64) NOT NULL,
+        artist_name VARCHAR(255) NOT NULL,
+        artist_url VARCHAR(500) NOT NULL DEFAULT '',
+        PRIMARY KEY (played_at, track_id),
+        KEY ishmusic_artist_time (artist_id, played_at),
+        KEY ishmusic_track_time (track_id, played_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    return $pdo;
+}
+
+function storeSpotifyPlay(PDO $pdo, array $item, DateTimeImmutable $playedAt): void
+{
+    $track = $item['track'] ?? [];
+    $trackId = (string) ($track['id'] ?? '');
+    if ($trackId === '') {
+        return;
+    }
+    $insert = $pdo->prepare('INSERT IGNORE INTO ishmusic_spotify_plays (played_at, track_id, track_name, track_url, artist_id, artist_name, artist_url) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    foreach (($track['artists'] ?? []) as $artist) {
+        $artistId = (string) ($artist['id'] ?? '');
+        if ($artistId === '') {
+            continue;
+        }
+        $insert->execute([
+            $playedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.v'), $trackId,
+            (string) ($track['name'] ?? 'Unknown track'),
+            (string) ($track['external_urls']['spotify'] ?? ('https://open.spotify.com/track/' . rawurlencode($trackId))),
+            $artistId, (string) ($artist['name'] ?? 'Unknown artist'),
+            (string) ($artist['external_urls']['spotify'] ?? ('https://open.spotify.com/artist/' . rawurlencode($artistId))),
+        ]);
+    }
+}
+
 function readSavedToken(): array
 {
     $contents = @file_get_contents(tokenPath());
@@ -233,7 +293,13 @@ function getArtistSummary(): void
 
     $after = (int) floor((time() - 7 * 24 * 60 * 60) * 1000);
     $url = 'https://api.spotify.com/v1/me/player/recently-played?' . http_build_query(['after' => $after, 'limit' => 50]);
-    $counts = [];
+    try {
+        $listeningDb = spotifyListeningDb();
+    } catch (Throwable $error) {
+        error_log('Spotify listening database is unavailable: ' . $error->getMessage());
+        jsonResponse(['error' => 'Spotify listening history storage is not configured.'], 503);
+    }
+    $recentTrack = null;
     $pages = 0;
     while ($url !== '' && $pages < 20) {
         [$status, $page] = spotifyRequest($url, 'GET', ['Authorization: Bearer ' . $saved['access_token']]);
@@ -249,52 +315,53 @@ function getArtistSummary(): void
         }
         $items = $page['items'] ?? [];
         foreach ($items as $item) {
-            $playedAt = strtotime((string) ($item['played_at'] ?? ''));
-            if ($playedAt === false || $playedAt < time() - 7 * 24 * 60 * 60) {
+            try {
+                $playedAt = new DateTimeImmutable((string) ($item['played_at'] ?? ''));
+            } catch (Throwable $error) {
                 continue;
             }
+            $playedAtUnix = $playedAt->getTimestamp();
             $track = $item['track'] ?? [];
-            $trackId = (string) ($track['id'] ?? $track['name'] ?? '');
+            $trackId = (string) ($track['id'] ?? '');
             if ($trackId === '') {
                 continue;
             }
-            foreach (($item['track']['artists'] ?? []) as $artist) {
-                $id = (string) ($artist['id'] ?? $artist['name'] ?? '');
-                if ($id === '') {
-                    continue;
-                }
-                if (!isset($counts[$id])) {
-                    $counts[$id] = [
-                        'artist' => (string) ($artist['name'] ?? 'Unknown artist'),
-                        'plays' => 0,
-                        'artist_url' => (string) ($artist['external_urls']['spotify'] ?? ('https://open.spotify.com/artist/' . rawurlencode($id))),
-                        'tracks' => [],
-                    ];
-                }
-                $counts[$id]['plays']++;
-                if (!isset($counts[$id]['tracks'][$trackId])) {
-                    $counts[$id]['tracks'][$trackId] = [
-                        'name' => (string) ($track['name'] ?? 'Unknown track'),
-                        'plays' => 0,
-                        'url' => (string) ($track['external_urls']['spotify'] ?? ('https://open.spotify.com/track/' . rawurlencode($trackId))),
-                    ];
-                }
-                $counts[$id]['tracks'][$trackId]['plays']++;
+            try {
+                storeSpotifyPlay($listeningDb, $item, $playedAt);
+            } catch (Throwable $error) {
+                error_log('Could not store Spotify listening history: ' . $error->getMessage());
+                jsonResponse(['error' => 'Spotify listening history could not be saved.'], 503);
+            }
+            if ($playedAtUnix < time() - 7 * 24 * 60 * 60) {
+                continue;
+            }
+            // Spotify orders history newest first. Preserve the first usable
+            // item across pages for the idle playback fallback.
+            if ($recentTrack === null) {
+                $recentTrack = [
+                    'artist' => (string) ($track['artists'][0]['name'] ?? 'Unknown artist'),
+                    'track' => (string) ($track['name'] ?? 'Unknown track'),
+                    'trackUrl' => (string) ($track['external_urls']['spotify'] ?? ('https://open.spotify.com/track/' . rawurlencode($trackId))),
+                    'image' => (string) ($track['album']['images'][0]['url'] ?? ''),
+                ];
             }
         }
         $url = (string) ($page['next'] ?? '');
         $pages++;
     }
-    if ($counts === []) {
-        $summary = ['connected' => true, 'artist' => null, 'recentTrack' => null];
+    $since = gmdate('Y-m-d H:i:s.v', time() - 7 * 24 * 60 * 60);
+    $topArtistQuery = $listeningDb->prepare('SELECT artist_id, artist_name, artist_url, COUNT(*) AS plays FROM ishmusic_spotify_plays WHERE played_at >= ? GROUP BY artist_id, artist_name, artist_url ORDER BY plays DESC, artist_name ASC LIMIT 1');
+    $topArtistQuery->execute([$since]);
+    $winner = $topArtistQuery->fetch();
+    if (!$winner) {
+        $summary = ['connected' => true, 'artist' => null, 'recentTrack' => $recentTrack];
         @file_put_contents(artistCachePath(), json_encode($summary + ['cached_at' => time()]), LOCK_EX);
         jsonResponse($summary);
     }
-    uasort($counts, static fn(array $left, array $right): int => $right['plays'] <=> $left['plays']);
-    $winner = reset($counts);
-    $winnerId = (string) array_key_first($counts);
-    uasort($winner['tracks'], static fn(array $left, array $right): int => $right['plays'] <=> $left['plays']);
-    $topTrack = reset($winner['tracks']);
+    $winnerId = (string) $winner['artist_id'];
+    $topTrackQuery = $listeningDb->prepare('SELECT track_name, track_url, COUNT(*) AS plays FROM ishmusic_spotify_plays WHERE artist_id = ? AND played_at >= ? GROUP BY track_id, track_name, track_url ORDER BY plays DESC, track_name ASC LIMIT 1');
+    $topTrackQuery->execute([$winnerId, $since]);
+    $topTrack = $topTrackQuery->fetch() ?: [];
     [$artistStatus, $artistInfo] = spotifyRequest(
         'https://api.spotify.com/v1/artists/' . rawurlencode($winnerId),
         'GET',
@@ -333,28 +400,13 @@ function getArtistSummary(): void
         ];
     }
 
-    // Spotify returns 204 when playback is idle. Use the latest item from the
-    // recently played page already fetched above as the display fallback.
-    $recentTrack = null;
-    $latest = $items[0] ?? null;
-    if (is_array($latest) && !empty($latest['track'])) {
-        $latestTrack = $latest['track'];
-        $latestId = (string) ($latestTrack['id'] ?? '');
-        $recentTrack = [
-            'artist' => (string) ($latestTrack['artists'][0]['name'] ?? 'Unknown artist'),
-            'track' => (string) ($latestTrack['name'] ?? 'Unknown track'),
-            'trackUrl' => (string) ($latestTrack['external_urls']['spotify'] ?? ($latestId !== '' ? 'https://open.spotify.com/track/' . rawurlencode($latestId) : 'https://open.spotify.com/')),
-            'image' => (string) ($latestTrack['album']['images'][0]['url'] ?? ''),
-        ];
-    }
-
     $summary = [
         'connected' => true,
-        'artist' => $winner['artist'],
+        'artist' => $winner['artist_name'],
         'artistUrl' => $winner['artist_url'],
         'image' => $artistImage,
-        'track' => $topTrack['name'] ?? '',
-        'trackUrl' => $topTrack['url'] ?? '',
+        'track' => $topTrack['track_name'] ?? '',
+        'trackUrl' => $topTrack['track_url'] ?? '',
         'playback' => $playback,
         'recentTrack' => $recentTrack,
     ];
