@@ -70,7 +70,7 @@
         if(!article||!link)return showPage("keyboardAbout",false);
         articles.forEach(item=>{item.hidden=item!==article;});
         links.forEach(item=>{if(item===link)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current");});
-        document.title=(id==="keyboardAbout"?"Keyboards":link.firstChild.textContent)+" — ishStuff";
+        document.title="ishKeyboards";
         if(updateHistory)history.replaceState(null,"","#"+id);
       }
       links.forEach(link=>link.addEventListener("click",event=>{event.preventDefault();showPage(link.dataset.page,true);}));
