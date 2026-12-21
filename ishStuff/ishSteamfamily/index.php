@@ -19,8 +19,6 @@ if (!empty($_SESSION['ish_family_authenticated']) && isset($_POST['logout'])) {
 if (!empty($_SESSION['ish_family_authenticated'])) {
     $app = file_get_contents(__DIR__ . '/app.html');
     $boot = '<script>window.FAMILY_CSRF=' . json_encode(ish_family_csrf(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
-    $logout = '<form method="post" action="./" style="float:right;margin-top:-20px"><input type="hidden" name="csrf" value="' . htmlspecialchars(ish_family_csrf(), ENT_QUOTES, 'UTF-8') . '"><button type="submit" name="logout" value="1">[ LOG OUT ]</button></form>';
-    $app = str_replace('<!-- FAMILY_LOGOUT -->', $logout, $app);
     $app = str_replace('<script>', $boot . '<script>', $app);
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store, private');
