@@ -7,6 +7,7 @@ header('Cache-Control: no-store, private');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo '{"error":"POST required."}'; exit; }
 $body = json_decode(file_get_contents('php://input'), true);
 if (!is_array($body) || !ish_family_check_csrf($body['csrf'] ?? null)) { http_response_code(403); echo '{"error":"Invalid request token."}'; exit; }
+if ((int) ($_SESSION['ish_family_settings_until'] ?? 0) < time()) { http_response_code(403); echo '{"error":"Re-enter the family password from Settings before saving."}'; exit; }
 $games = $body['games'] ?? null;
 if (!is_array($games) || count($games) > 20000) { http_response_code(400); echo '{"error":"Invalid library data."}'; exit; }
 $clean = [];
