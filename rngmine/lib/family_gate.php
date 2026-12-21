@@ -13,7 +13,7 @@ function ish_family_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) return;
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     session_name('ISHFAMILYSESSID');
-    session_set_cookie_params(['lifetime' => 0, 'path' => '/ishStuff/family/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/ishStuff/ishSteamfamily/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
     session_start();
 }
 

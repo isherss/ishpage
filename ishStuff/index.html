@@ -39,8 +39,6 @@
     .project-card:link, .project-card:visited { color: #a7ffbb; }
     .project-card:hover, .project-card:focus-visible {
       color: #39ff78;
-      outline: 1px dotted #174d22;
-      outline-offset: 4px;
     }
     .project-card h2 {
       margin: 0;
@@ -51,6 +49,28 @@
     }
     .project-card h2:before { margin-right:.6em;color:#39ff78!important;content:">"; }
     .project-card p { margin: 6px 0 0; font-size: 16px; line-height: 1.65; }
+    .project-card summary { cursor:pointer;list-style:none; }
+    .project-card summary::-webkit-details-marker { display:none; }
+    .category-links { display:flex;flex-direction:column;gap:12px;margin:14px 0 0 1.2em;padding-left:14px;border-left:1px dotted #174d22; }
+    .category-links a { display:block;color:#46bf46;text-decoration:none;font-size:15px; }
+    .category-links a:hover,.category-links a:focus-visible { color:#39ff78;text-decoration:underline; }
+    .category-links a::before { content:"> ";color:#39ff78!important; }
+    .stuff-tree { display:flex;flex-direction:column;gap:18px;margin:12px 0 0 1.2em;padding-left:16px;border-left:1px dotted #174d22; }
+    .stuff-tree .category-links a::before { content:none; }
+    .stuff-tree .category-links a { position:relative;line-height:1.6; }
+    .stuff-tree .category-links a::before { content:"";position:absolute;left:-14px;top:.8em;width:10px;border-top:1px dotted #46bf46; }
+    .stuff-tree .category-links a:last-child::after { content:"";position:absolute;left:-15px;top:calc(.8em + 1px);bottom:0;width:1px;background:#000; }
+    .stuff-tree .link-description { color:#a7ffbb!important; }
+    .stuff-tree .project-card > p { margin:6px 0 0; }
+    .stuff-tree > a.project-card { font-size:16px;line-height:1.65; }
+    .stuff-tree > a.project-card h2 { display:inline; }
+    .stuff-tree > a.project-card h2::before { content:none; }
+    .stuff-tree summary { cursor:pointer; }
+    .stuff-tree > .project-card { position:relative; }
+    .stuff-tree > .project-card::before { content:"";position:absolute;left:-16px;top:.6em;width:12px;border-top:1px dotted #46bf46; }
+    .stuff-tree .project-card h2::before { content:none; }
+    .stuff-tree > .project-card:last-child::after { content:"";position:absolute;left:-17px;top:calc(.6em + 1px);bottom:0;width:1px;background:#000; }
+    .project-card summary:focus-visible { outline:1px dotted #46bf46;outline-offset:4px; }
     body.ish-subpage .project-card h2.page-title { font-size:17px!important; }
     .terminal-divider { display:block;width:40vw;height:4px;margin:0 auto 32px;padding:0;background:radial-gradient(circle,#46bf46 1.4px,transparent 1.6px) left center/9px 4px repeat-x; }
     body.ish-subpage, body.ish-subpage * { color:green!important; }
@@ -91,56 +111,46 @@ stuff
 
   <!-- text -->
 
-  <div class="project-card-list" id="projectCardList"></div>
-
-<!-- script src attribute -->
-<script src="/ishScript.js"></script>
-
-<!-- Edit project titles, descriptions, and links here. Set href to null for a non-clickable card. -->
-<script>
-  const PROJECT_CARDS = [
-    {
-      title: "ishKeyboards",
-      description: "I like making mechanical keyboard designs and firmware, specfically for 40% or smaller. Check them out!",
-      href: "/ishStuff/keyboards/"
-    },
-    {
-      title: "ishMusic",
-      description: "i like music a lot :3c",
-      href: "/ishStuff/ishMusic/"
-    },
-    {
-      title: "ishWork",
-      description: "Portfolio of the stuff I do for work",
-      href: "/work/"
-    },
-    {
-      title: "ishRADbot",
-      description: "See my tracked raid and dungeon clears in Destiny 2",
-      href: "/ishStuff/ishRADbot/"
-    },
-    {
-      title: "RNGMine",
-      description: "Ever wanted to mine coal for more rolls from rngdle.com?",
-      href: "/rngmine/"
-    }
-  ];
-
-  const cardList = document.getElementById("projectCardList");
-  PROJECT_CARDS.forEach(({ title, description, href }) => {
-    const card = document.createElement(href ? "a" : "article");
-    card.className = "project-card";
-    if (href) card.href = href;
-
-    const heading = document.createElement("h2");
-    heading.className = "page-title";
-    heading.textContent = title;
-    const body = document.createElement("p");
-    body.textContent = description;
-    card.append(heading, body);
-    cardList.append(card);
-  });
-</script>
+  <div class="project-card-list">
+    <div class="project-card">
+      <h2 class="page-title">ishStuff/</h2>
+      <div class="stuff-tree">
+    <a class="project-card" href="/work/">
+      <h2 class="page-title">ishWork.run</h2>
+      <span class="link-description">| Portfolio of the stuff I do for work</span>
+    </a>
+    <details class="project-card">
+      <summary>
+        <h2 class="page-title">ishProjects/</h2>
+        <p>Text posts about the technical and historical background of my hobbies/projects!</p>
+      </summary>
+      <div class="category-links">
+        <a href="/ishStuff/keyboards/">ishKeyboards/ <span class="link-description">| I like making mechanical keyboard designs and firmware, specifically for 40% or smaller. Check them out!</span></a>
+        <a href="/ishStuff/ishMusic/">ishMusic/ <span class="link-description">| i like music a lot :3c</span></a>
+      </div>
+    </details>
+    <details class="project-card">
+      <summary>
+        <h2 class="page-title">ishUtil/</h2>
+        <p>Interactable pages that I use as a tool/are useful</p>
+      </summary>
+      <div class="category-links">
+        <a href="/ishStuff/ishRADbot/">ishRADbot.run <span class="link-description">| See my tracked raid and dungeon clears in Destiny 2</span></a>
+        <a href="/ishStuff/ishSteamfamily/">ishSteamfamily.run <span class="link-description">| Browse the Steam family library</span></a>
+      </div>
+    </details>
+    <details class="project-card">
+      <summary>
+        <h2 class="page-title">ishFun/</h2>
+        <p>Minigames I've made for friends to mess around with :)</p>
+      </summary>
+      <div class="category-links">
+        <a href="/rngmine/">RNGMine.run <span class="link-description">| Ever wanted to mine coal for more rolls from rngdle.com?</span></a>
+      </div>
+    </details>
+      </div>
+    </div>
+  </div>
 
 </body>
 
