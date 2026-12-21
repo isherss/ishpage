@@ -8,7 +8,7 @@ $hash = $stmt->fetchColumn();
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!ish_family_check_csrf($_POST['csrf'] ?? null)) { http_response_code(400); $error = 'Session expired. Reload and try again.'; }
-    elseif (!$hash) { http_response_code(503); $error = 'Password is not configured. Run the family password provisioner over SSH.'; }
+    elseif (!$hash) { http_response_code(503); $error = 'Password is not configured. Open setup.php in this folder and complete the one-time browser setup. Do not edit this PHP file to set the password.'; }
     elseif (!password_verify((string)($_POST['password'] ?? ''), (string)$hash)) { usleep(350000); $error = 'Password not accepted.'; }
     else { session_regenerate_id(true); $_SESSION['ish_family_authenticated'] = true; $_SESSION['ish_family_csrf'] = bin2hex(random_bytes(32)); header('Location: ./'); exit; }
 }
