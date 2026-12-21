@@ -20,7 +20,7 @@
           }
           const originalPath=image.getAttribute("src")||"";
           const photoMatch=new URL(originalPath,document.baseURI).pathname.match(/\/ishStuff\/ishPC\/photos\/([^/]+)$/i);
-          if(photoMatch){
+          if(photoMatch && image.dataset.noCompress !== "true"){
             const originalName=photoMatch[1];
             const extension=originalName.match(/\.(jpe?g|png)$/i)?.[1]?.toLowerCase();
             if(extension){
