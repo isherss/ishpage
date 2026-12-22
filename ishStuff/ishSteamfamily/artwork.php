@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/rngmine/lib/family_gate.php';
-ish_family_require_auth();
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: private, max-age=86400');
 

@@ -35,3 +35,13 @@ function ish_family_csrf(): string {
 function ish_family_check_csrf(?string $token): bool {
     return is_string($token) && isset($_SESSION['ish_family_csrf']) && hash_equals($_SESSION['ish_family_csrf'], $token);
 }
+
+function ish_family_require_settings_auth(): void {
+    ish_family_session();
+    if (empty($_SESSION['ish_family_settings_authenticated'])) {
+        http_response_code(401);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['error' => 'Unlock Settings to continue.']);
+        exit;
+    }
+}
